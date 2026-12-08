@@ -1,0 +1,58 @@
+# Reference only — not a ready-to-run or production deployment.
+# Replace image and create secret files locally; never commit secrets/.
+services:
+  mcp-app:
+    image: ${MCP_IMAGE:?set MCP_IMAGE to a reviewed local image}
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid,nodev
+    environment:
+      DATABASE_PASSWORD_FILE: /run/secrets/database_password
+      MCP_BEARER_TOKEN_FILE: /run/secrets/mcp_bearer_token
+    secrets:
+      - database_password
+      - mcp_bearer_token
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${MCP_LOCAL_PORT:-8000}:8000"
+    networks:
+      - private-data
+    mem_limit: 512m
+    cpus: 1.0
+
+  database:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: demo
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_password
+    secrets:
+      - database_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - private-data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d demo"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+secrets:
+  database_password:
+    file: ./secrets/database_password
+  mcp_bearer_token:
+    file: ./secrets/mcp_bearer_token
+
+volumes:
+  postgres_data:
+
+networks:
+  private-data:
+    internal: true
